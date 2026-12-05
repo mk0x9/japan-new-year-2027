@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New Year in Japan · 27.12.2026 – 10.01.2027</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Day-by-day map of a New Year trip in Japan: Tokyo, Kyoto, Kobe and skiing in Hakuba.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root { --ink: #1e293b; --muted: #64748b; --line: #e2e8f0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "Hiragino Sans", sans-serif; color: var(--ink); }
+  #app { display: flex; height: 100%; }
+  #side { width: 380px; flex: 0 0 380px; overflow-y: auto; border-right: 1px solid var(--line); background: #fff; }
+  #map { flex: 1; }
+  header { padding: 16px 16px 8px; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 16px 10px; color: #475569; font-size: 12px; border-bottom: 1px solid var(--line); }
+  .legend i { display: inline-block; vertical-align: middle; margin-right: 5px; }
+  .sw { width: 24px; height: 0; border-top: 3px dashed #1e293b; }
+  .sw.drive { border-top: 4px solid #ea580c; }
+  .key-stay { width: 14px; height: 14px; border-radius: 50%; background: #0f172a; border: 2px solid #fff; box-shadow: 0 0 0 1px #0f172a; }
+  .key-place { width: 11px; height: 11px; background: #0f172a; transform: rotate(45deg); }
+  .day { display: grid; grid-template-columns: 78px 1fr; gap: 0 8px; padding: 8px 16px 8px 13px; cursor: pointer; border-left: 4px solid transparent; border-bottom: 1px solid #f1f5f9; }
+  .day:hover { background: #f8fafc; }
+  .day.on { background: #eef2ff; }
+  .day .d { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .day .n { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+  .day .n::before { content: "🛏 "; }
+  footer { padding: 12px 16px 20px; color: var(--muted); font-size: 12px; }
+  footer a { color: inherit; }
+  .stay { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+  .place { width: 13px; height: 13px; border: 2px solid #fff; box-shadow: 0 0 3px rgba(0,0,0,.6); transform: rotate(45deg); }
+  .transport { width: 11px; height: 11px; border-radius: 2px; background: #fff; border: 3px solid #334155; }
+  .hl { animation: pulse 1.2s ease-out 2; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(79,70,229,.7); } 100% { box-shadow: 0 0 0 16px rgba(79,70,229,0); } }
+  .tip b { display: block; }
+  .tip span { color: var(--muted); }
+  @media (max-width: 760px) {
+    #app { flex-direction: column-reverse; }
+    #side { width: auto; flex: 1 1 auto; border-right: 0; border-top: 1px solid var(--line); }
+    #map { flex: 0 0 52vh; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <header>
+      <h1>New Year in Japan</h1>
+      <div class="sub">27.12.2026 – 10.01.2027 · Tokyo, Kyoto, Kobe, Hakuba. Click a day to zoom to it.</div>
+    </header>
+    <div class="legend">
+      <span><i class="key-stay"></i>night stay</span><span><i class="key-place"></i>place</span>
+      <span><i class="sw"></i>train</span><span><i class="sw drive"></i>drive</span>
+    </div>
+    <div id="days"></div>
+    <footer>Train lines are drawn station to station, so they are approximate. The drive is routed with OSRM.
+      Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</footer>
+  </aside>
+  <div id="map" role="region" aria-label="Trip map"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="data.js"></script>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const short = d => d.date.split(" ")[1];
+
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' });
+const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: '© OpenStreetMap contributors, SRTM · © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)' });
+const gsi = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { minZoom: 5, maxZoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a> (GSI Japan)' });
+const map = L.map("map", { layers: [osm], zoomSnap: 0.25 });
+
+// Routes
+const routeLayer = L.layerGroup().addTo(map);
+for (const r of DATA.routes) {
+  const style = r.kind === "drive" ? { color: "#ea580c", weight: 4, opacity: .9 } : { color: "#1e293b", weight: 3, dashArray: "8 6", opacity: .9 };
+  L.polyline(r.pts, { color: "#fff", weight: style.weight + 4, opacity: .85, interactive: false }).addTo(routeLayer);
+  L.polyline(r.pts, style).bindTooltip(esc(r.label), { sticky: true }).addTo(routeLayer);
+}
+
+// Places: colour by the region of the first day that visits them; list every date in the tooltip
+const datesOf = {}, regionOf = {};
+DATA.days.forEach(d => d.at.forEach(k => { (datesOf[k] ??= []).push(short(d)); regionOf[k] ??= d.region; }));
+regionOf.kyoto_st = "kyoto";
+const markers = {};
+const placeLayer = L.layerGroup().addTo(map);
+for (const [k, p] of Object.entries(DATA.places)) {
+  const c = DATA.regions[regionOf[k]] || "#334155";
+  const size = p.kind === "stay" ? 22 : p.kind === "place" ? 13 : 11;
+  const style = p.kind === "transport" ? "" : `background:${c}`;
+  const icon = L.divIcon({ className: "", html: `<div class="${p.kind}" style="${style}"></div>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+  const dates = [...new Set(datesOf[k] || [])].join(", ");
+  markers[k] = L.marker([p.lat, p.lng], { icon, zIndexOffset: p.kind === "stay" ? 1000 : 500, title: p.label })
+    .bindTooltip(`<div class="tip"><b>${esc(p.label)}</b>${dates ? `<span>${esc(dates)}</span>` : ""}</div>`, { direction: "top", offset: [0, -size / 2] })
+    .addTo(placeLayer);
+}
+
+L.control.layers({ "OpenStreetMap": osm, "OpenTopoMap": topo, "GSI pale (Japanese)": gsi }, { "Routes": routeLayer, "Places": placeLayer }).addTo(map);
+L.control.scale({ imperial: false }).addTo(map);
+
+// Day list
+const daysEl = document.getElementById("days");
+DATA.days.forEach(d => {
+  const el = document.createElement("div");
+  el.className = "day";
+  el.style.borderLeftColor = DATA.regions[d.region];
+  el.innerHTML = `<span class="d">${esc(d.date)}</span><span>${esc(d.title)}</span>${d.night ? `<span class="n">${esc(d.night)}</span>` : ""}`;
+  el.onclick = () => {
+    document.querySelectorAll(".day.on").forEach(x => x.classList.remove("on"));
+    el.classList.add("on");
+    const b = d.at.length ? L.latLngBounds(d.at.map(k => [DATA.places[k].lat, DATA.places[k].lng])) : L.latLngBounds(DATA.views[d.region]);
+    map.flyToBounds(b.pad(d.at.length === 1 ? 0 : 0.2), { maxZoom: d.at.length === 1 ? 13 : 14, duration: 0.8 });
+    d.at.forEach(k => {
+      const n = markers[k].getElement()?.firstElementChild;
+      if (n) { n.classList.remove("hl"); void n.offsetWidth; n.classList.add("hl"); }
+    });
+    if (window.matchMedia("(max-width: 760px)").matches) document.getElementById("map").scrollIntoView({ behavior: "smooth" });
+  };
+  daysEl.appendChild(el);
+});
+
+map.fitBounds(L.latLngBounds(Object.values(DATA.places).map(p => [p.lat, p.lng])).pad(0.08));
+</script>
+</body>
+</html>
